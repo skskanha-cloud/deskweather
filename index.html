@@ -150,7 +150,7 @@
   </div>
 
   <script>
-    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9zCJ8nJjugG6YW7JBeQ0FDYUa6en190gUvPhmh1tC6Hm4xkPrwk9kPs8zTrd0VsFJ/exec";
+    const GOOGLE_SCRIPT_URL = "https://google.com";
 
     function updateClock() {
       const now = new Date();
@@ -170,10 +170,41 @@
       });
     }
 
+    // CORS-proof JSONP loader for Google Apps Script
+    function callAppsScript(params = {}) {
+      return new Promise((resolve, reject) => {
+        const cbName = "cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+        const query = new URLSearchParams({ ...params, callback: cbName }).toString();
+        const script = document.createElement("script");
+        script.src = `${GOOGLE_SCRIPT_URL}?${query}`;
+
+        const timeout = setTimeout(() => {
+          delete window[cbName];
+          script.remove();
+          reject(new Error("Timeout"));
+        }, 15000);
+
+        window[cbName] = (data) => {
+          clearTimeout(timeout);
+          delete window[cbName];
+          script.remove();
+          resolve(data);
+        };
+
+        script.onerror = () => {
+          clearTimeout(timeout);
+          delete window[cbName];
+          script.remove();
+          reject(new Error("Script load error"));
+        };
+
+        document.body.appendChild(script);
+      });
+    }
+
     async function fetchWeather() {
       try {
-        const res = await fetch(GOOGLE_SCRIPT_URL);
-        const data = await res.json();
+        const data = await callAppsScript();
         if (data && data.temp !== undefined) {
           document.getElementById("temp").textContent = `${parseFloat(data.temp).toFixed(1)} °C`;
           document.getElementById("hum").textContent  = `${parseFloat(data.hum).toFixed(0)} %`;
@@ -194,7 +225,7 @@
       const status = document.getElementById("status");
       status.textContent = "⚡ Asking ESP32 for an instant sensor reading...";
       try {
-        await fetch(`${GOOGLE_SCRIPT_URL}?trigger=1`);
+        await callAppsScript({ trigger: "1" });
         setTimeout(() => {
           fetchWeather();
         }, 6500);
@@ -215,8 +246,7 @@
       box.style.display = "block";
       box.textContent = "✨ Gemini is analyzing your live sensor data...";
       try {
-        const res = await fetch(`${GOOGLE_SCRIPT_URL}?ask=${encodeURIComponent(q)}`);
-        const data = await res.json();
+        const data = await callAppsScript({ ask: q });
         box.textContent = data.answer || "No response from Gemini.";
         setTimeout(fetchWeather, 6500);
       } catch (e) {
