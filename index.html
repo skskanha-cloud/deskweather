@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeskWeather + Gemini AI</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --border: #30363d;
+      --accent: #58a6ff;
+      --ai: #a371f7;
+      --text: #e6edf3;
+      --muted: #8b949e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px;
+    }
+    .container { width: 100%; max-width: 840px; }
+    .header { text-align: center; margin-bottom: 24px; }
+    #clock {
+      font-size: clamp(2.8rem, 8vw, 5rem);
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    #date { font-size: 1.15rem; color: var(--muted); margin-top: 4px; }
+    .actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    button {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    button:hover { border-color: var(--accent); color: var(--accent); }
+    button.primary { background: #1f6feb; border-color: #388bfd; color: #fff; }
+    button.primary:hover { background: #388bfd; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+    }
+    .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+    .value { font-size: 1.85rem; font-weight: 700; margin-top: 6px; }
+    .ai-box {
+      background: var(--card);
+      border: 1px solid var(--ai);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .ai-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--ai);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+    #ai-summary { font-size: 1.02rem; line-height: 1.55; margin-bottom: 16px; }
+    .ask-row { display: flex; gap: 8px; }
+    input[type="text"] {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--ai); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip { font-size: 0.8rem; padding: 6px 11px; border-radius: 20px; }
+    #ask-reply {
+      margin-top: 14px;
+      padding: 12px;
+      background: rgba(163, 113, 247, 0.1);
+      border-radius: 10px;
+      font-size: 0.98rem;
+      line-height: 1.5;
+      display: none;
+    }
+    #status { text-align: center; font-size: 0.85rem; color: var(--muted); margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div id="clock">--:--:--</div>
+      <div id="date">Loading date...</div>
+      <div class="actions">
+        <button class="primary" onclick="triggerInstantRead()">⚡ Read Sensor Now</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card"><div class="label">Temperature</div><div class="value" id="temp">-- °C</div></div>
+      <div class="card"><div class="label">Humidity</div><div class="value" id="hum">-- %</div></div>
+      <div class="card"><div class="label">Pressure</div><div class="value" id="pres">-- hPa</div></div>
+      <div class="card"><div class="label">Dew Point</div><div class="value" id="dp">-- °C</div></div>
+      <div class="card"><div class="label">Feels Like</div><div class="value" id="fl">-- °C</div></div>
+    </div>
+
+    <div class="ai-box">
+      <div class="ai-title">✨ Gemini AI DeskWeather Assistant</div>
+      <div id="ai-summary">Waiting for first 30-minute Gemini summary...</div>
+
+      <div class="ask-row">
+        <input type="text" id="question" placeholder="Ask Gemini anything about your room weather..." onkeydown="if(event.key==='Enter') askGemini()" />
+        <button class="primary" onclick="askGemini()">Ask Gemini</button>
+      </div>
+      <div class="chips">
+        <button class="chip" onclick="quickAsk('How is the room comfort right now?')">Room comfort?</button>
+        <button class="chip" onclick="quickAsk('What is the temperature and pressure trend?')">Trend check?</button>
+        <button class="chip" onclick="quickAsk('Should I open a window or turn on a fan?')">Ventilation advice?</button>
+      </div>
+      <div id="ask-reply"></div>
+    </div>
+
+    <div id="status">Connecting to Google Cloud...</div>
+  </div>
+
+  <script>
+    const GOOGLE_SCRIPT_URL = "https://google.com";
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clock").textContent = now.toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true
+      });
+      document.getElementById("date").textContent = now.toLocaleDateString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        weekday: "long",
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+      });
+    }
+
+    async function fetchWeather() {
+      try {
+        const res = await fetch(GOOGLE_SCRIPT_URL);
+        const data = await res.json();
+        if (data && data.temp !== undefined) {
+          document.getElementById("temp").textContent = `${parseFloat(data.temp).toFixed(1)} °C`;
+          document.getElementById("hum").textContent  = `${parseFloat(data.hum).toFixed(0)} %`;
+          document.getElementById("pres").textContent = `${parseFloat(data.pres).toFixed(1)} hPa`;
+          document.getElementById("dp").textContent   = `${parseFloat(data.dp).toFixed(1)} °C`;
+          document.getElementById("fl").textContent   = `${parseFloat(data.fl).toFixed(1)} °C`;
+          if (data.aiSummary) {
+            document.getElementById("ai-summary").textContent = data.aiSummary;
+          }
+          document.getElementById("status").textContent = `Last ESP32 sync: ${data.timestamp} IST`;
+        }
+      } catch (err) {
+        document.getElementById("status").textContent = "Waiting for ESP32 sensor upload...";
+      }
+    }
+
+    async function triggerInstantRead() {
+      const status = document.getElementById("status");
+      status.textContent = "⚡ Asking ESP32 for an instant sensor reading...";
+      try {
+        await fetch(`${GOOGLE_SCRIPT_URL}?trigger=1`);
+        setTimeout(() => {
+          fetchWeather();
+        }, 6500);
+      } catch (e) {
+        status.textContent = "Trigger failed — check connection.";
+      }
+    }
+
+    function quickAsk(text) {
+      document.getElementById("question").value = text;
+      askGemini();
+    }
+
+    async function askGemini() {
+      const q = document.getElementById("question").value.trim();
+      if (!q) return;
+      const box = document.getElementById("ask-reply");
+      box.style.display = "block";
+      box.textContent = "✨ Gemini is analyzing your live sensor data...";
+      try {
+        const res = await fetch(`${GOOGLE_SCRIPT_URL}?ask=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        box.textContent = data.answer || "No response from Gemini.";
+        setTimeout(fetchWeather, 6500);
+      } catch (e) {
+        box.textContent = "Could not reach Gemini endpoint.";
+      }
+    }
+
+    setInterval(updateClock, 250);
+    setInterval(fetchWeather, 30000);
+    updateClock();
+    fetchWeather();
+  </script>
+</body>
+</html>
