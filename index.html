@@ -285,19 +285,25 @@
 
     async function askGemini() {
       const q = document.getElementById("question").value.trim();
-if (!q) return;
-const box = document.getElementById("ask-reply");
-box.style.display = "block";
-box.textContent = "✨ Gemini is analyzing your live sensor data...";
-try {
-const data = await callAppsScript({ ask: q });
-box.textContent = data.answer || "No response from Gemini.";
-setTimeout(fetchWeather, 6500);
-} catch (e) {
-box.textContent = "Could not reach Gemini endpoint.";
-}
-}
-setInterval(updateClock, 250);
-setInterval(fetchWeather, 30000);
-updateClock();
-fetchWeather();
+      if (!q) return;
+      const box = document.getElementById("ask-reply");
+      box.style.display = "block";
+      box.textContent = "✨ Gemini is analyzing your live sensor data...";
+      try {
+        const data = await callAppsScript({ ask: q });
+        box.textContent = data.answer || "No response from Gemini.";
+        setTimeout(fetchWeather, 6500);
+      } catch (e) {
+        box.textContent = "Could not reach Gemini endpoint.";
+      }
+    }
+
+    setInterval(updateClock, 250);
+    setInterval(fetchWeather, 30000);
+    updateClock();
+    fetchWeather();
+  </script>
+</body>
+</html>
+index.txt
+Displaying index.txt.
