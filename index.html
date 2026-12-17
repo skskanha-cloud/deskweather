@@ -3,151 +3,547 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0d1117" />
+  <meta name="theme-color" content="#070a12" />
   <link rel="manifest" href="manifest.json" />
-  <title>DeskWeather + Gemini AI</title>
+  <title>DeskWeather • Live Telemetry & Gemini AI</title>
   <style>
     :root {
-      --bg: #0d1117;
-      --card: #161b22;
-      --border: #30363d;
-      --accent: #58a6ff;
-      --ai: #a371f7;
-      --warn: #d29922;
-      --text: #e6edf3;
-      --muted: #8b949e;
+      --bg: #070a12;
+      --surface: rgba(17, 24, 39, 0.72);
+      --surface-hover: rgba(24, 34, 54, 0.85);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-glow: rgba(56, 189, 248, 0.35);
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --ai: #c084fc;
+      --good: #34d399;
+      --warn: #fbbf24;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
       min-height: 100vh;
-      background: var(--bg);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.12), transparent 38%),
+        radial-gradient(circle at 85% 20%, rgba(192, 132, 252, 0.11), transparent 40%),
+        radial-gradient(circle at 50% 95%, rgba(52, 211, 153, 0.07), transparent 45%);
       color: var(--text);
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 24px 16px;
-    }
-    .container { width: 100%; max-width: 840px; }
-    .header { text-align: center; margin-bottom: 24px; }
-    #clock {
-      font-size: clamp(2.8rem, 8vw, 5rem);
-      font-weight: 700;
-      color: var(--accent);
-      letter-spacing: 2px;
-      font-variant-numeric: tabular-nums;
-    }
-    #date { font-size: 1.15rem; color: var(--muted); margin-top: 4px; }
-    .actions {
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      padding: 20px 16px 36px;
       display: flex;
       justify-content: center;
-      gap: 10px;
-      margin-top: 14px;
     }
+
+    .app {
+      width: 100%;
+      max-width: 1020px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(129, 140, 248, 0.25));
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+    }
+
+    .brand h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    .brand p {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .top-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--good);
+      box-shadow: 0 0 8px var(--good);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
     button {
-      background: var(--card);
+      background: rgba(30, 41, 59, 0.8);
       color: var(--text);
       border: 1px solid var(--border);
-      padding: 9px 16px;
-      border-radius: 10px;
-      font-size: 0.9rem;
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
-      transition: 0.15s;
+      transition: all 0.18s ease;
     }
-    button:hover { border-color: var(--accent); color: var(--accent); }
-    button.primary { background: #1f6feb; border-color: #388bfd; color: #fff; }
-    button.primary:hover { background: #388bfd; }
+
+    button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      border: 1px solid rgba(125, 211, 252, 0.4);
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(2, 132, 199, 0.3);
+    }
+
+    button.primary:hover {
+      filter: brightness(1.1);
+      color: #fff;
+    }
+
+    /* Alert Banner */
     #sensor-alert {
       display: none;
-      background: rgba(210, 153, 34, 0.15);
-      border: 1px solid var(--warn);
-      color: #f0c674;
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 0.9rem;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+      padding: 11px 16px;
+      border-radius: 14px;
+      font-size: 0.86rem;
       text-align: center;
-      margin-bottom: 16px;
     }
-    .grid {
+
+    /* Bento Grid */
+    .bento {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
+      grid-template-columns: 1.15fr 1.85fr;
+      gap: 16px;
     }
-    .card {
-      background: var(--card);
+
+    @media (max-width: 820px) {
+      .bento { grid-template-columns: 1fr; }
+    }
+
+    .glass {
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-      text-align: center;
-    }
-    .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
-    .value { font-size: 1.85rem; font-weight: 700; margin-top: 6px; }
-    .ai-box {
-      background: var(--card);
-      border: 1px solid var(--ai);
-      border-radius: 14px;
+      border-radius: 20px;
       padding: 20px;
-      margin-bottom: 18px;
+      transition: border-color 0.2s ease;
     }
-    .ai-title {
-      font-size: 0.85rem;
+
+    .glass:hover { border-color: rgba(148, 163, 184, 0.26); }
+
+    /* Hero Clock + Temp Card */
+    .hero-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      background: linear-gradient(160deg, rgba(17, 24, 39, 0.85), rgba(15, 23, 42, 0.65));
+      border-color: var(--border-glow);
+    }
+
+    .clock-block #clock {
+      font-size: clamp(2.2rem, 4.5vw, 3.1rem);
+      font-weight: 800;
+      letter-spacing: 1px;
+      font-variant-numeric: tabular-nums;
+      background: linear-gradient(90deg, #f8fafc, #7dd3fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .clock-block #date {
+      font-size: 0.92rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .hero-temp-wrap {
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .hero-label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--accent);
       font-weight: 700;
-      color: var(--ai);
+    }
+
+    .hero-temp-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-top: 6px;
+    }
+
+    #temp {
+      font-size: clamp(3rem, 6vw, 4.1rem);
+      font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 1;
+    }
+
+    .comfort-badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #7dd3fc;
+    }
+
+    /* Right 2x2 Metrics Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    @media (max-width: 480px) {
+      .metrics-grid { grid-template-columns: 1fr; }
+    }
+
+    .metric-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .metric-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .metric-title {
+      font-size: 0.78rem;
       text-transform: uppercase;
       letter-spacing: 1px;
-      margin-bottom: 10px;
+      color: var(--muted);
+      font-weight: 600;
     }
-    #ai-summary { font-size: 1.02rem; line-height: 1.55; margin-bottom: 16px; }
-    .ask-row { display: flex; gap: 8px; }
+
+    .metric-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      font-size: 0.95rem;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+    }
+
+    .metric-val {
+      font-size: 1.9rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.5s ease;
+    }
+
+    /* Trend Chart Card */
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .chart-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text);
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 10px; height: 3px; border-radius: 2px; }
+
+    #sparkline-wrap {
+      width: 100%;
+      height: 130px;
+      position: relative;
+    }
+
+    #sparkline-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Gemini AI Card */
+    .ai-card {
+      border-color: rgba(192, 132, 252, 0.35);
+      background: linear-gradient(160deg, rgba(24, 18, 43, 0.78), rgba(17, 24, 39, 0.75));
+    }
+
+    .ai-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .ai-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: var(--ai);
+    }
+
+    #ai-summary {
+      font-size: 0.98rem;
+      line-height: 1.6;
+      color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(192, 132, 252, 0.18);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
+    .ask-row {
+      display: flex;
+      gap: 8px;
+    }
+
     input[type="text"] {
       flex: 1;
-      background: var(--bg);
+      background: rgba(15, 23, 42, 0.85);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 0.95rem;
+      padding: 11px 14px;
+      border-radius: 12px;
+      font-size: 0.92rem;
       outline: none;
+      transition: border-color 0.15s;
     }
+
     input[type="text"]:focus { border-color: var(--ai); }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .chip { font-size: 0.8rem; padding: 6px 11px; border-radius: 20px; }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .chip {
+      font-size: 0.78rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.65);
+    }
+
+    .chip:hover {
+      border-color: var(--ai);
+      color: var(--ai);
+    }
+
     #ask-reply {
-      margin-top: 14px;
-      padding: 12px;
-      background: rgba(163, 113, 247, 0.1);
-      border-radius: 10px;
-      font-size: 0.98rem;
-      line-height: 1.5;
+      margin-top: 12px;
+      padding: 13px 16px;
+      background: rgba(192, 132, 252, 0.12);
+      border: 1px solid rgba(192, 132, 252, 0.3);
+      border-radius: 14px;
+      font-size: 0.95rem;
+      line-height: 1.55;
       display: none;
     }
-    #status { text-align: center; font-size: 0.85rem; color: var(--muted); margin-top: 12px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <div id="clock">--:--:--</div>
-      <div id="date">Loading date...</div>
-      <div class="actions">
-        <button class="primary" onclick="triggerInstantRead()">⚡ Read Sensor Now</button>
+  <div class="app">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">⛅</div>
+        <div>
+          <h1>DeskWeather Station</h1>
+          <p>Dommasandra, Bengaluru • Live ESP32 Telemetry</p>
+        </div>
       </div>
-    </div>
+      <div class="top-controls">
+        <div class="sync-pill">
+          <span class="dot"></span>
+          <span id="status">Connecting to Google Cloud...</span>
+        </div>
+        <button class="primary" onclick="triggerInstantRead()">⚡ Read Now</button>
+      </div>
+    </header>
 
     <div id="sensor-alert"></div>
 
-    <div class="grid">
-      <div class="card"><div class="label">Temperature</div><div class="value" id="temp">-- °C</div></div>
-      <div class="card"><div class="label">Humidity</div><div class="value" id="hum">-- %</div></div>
-      <div class="card"><div class="label">Pressure</div><div class="value" id="pres">-- hPa</div></div>
-      <div class="card"><div class="label">Dew Point</div><div class="value" id="dp">-- °C</div></div>
-      <div class="card"><div class="label">Feels Like</div><div class="value" id="fl">-- °C</div></div>
-    </div>
+    <!-- Main Bento Grid -->
+    <section class="bento">
+      <!-- Left Hero Card -->
+      <div class="glass hero-card">
+        <div class="clock-block">
+          <div id="clock">--:--:--</div>
+          <div id="date">Loading date...</div>
+        </div>
 
-    <div class="ai-box">
-      <div class="ai-title">✨ Gemini AI DeskWeather Assistant</div>
+        <div class="hero-temp-wrap">
+          <div class="hero-label">Ambient Temperature</div>
+          <div class="hero-temp-row">
+            <div id="temp">-- °C</div>
+            <span class="comfort-badge" id="comfort-tag">Syncing...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right 2x2 Metrics Grid -->
+      <div class="metrics-grid">
+        <div class="glass metric-card">
+          <div class="metric-top">
+            <span class="metric-title">Humidity</span>
+            <span class="metric-icon">💧</span>
+          </div>
+          <div class="metric-val" id="hum">-- %</div>
+          <div class="bar-track"><div class="bar-fill" id="hum-bar"></div></div>
+        </div>
+
+        <div class="glass metric-card">
+          <div class="metric-top">
+            <span class="metric-title">Pressure</span>
+            <span class="metric-icon">🧭</span>
+          </div>
+          <div class="metric-val" id="pres">-- hPa</div>
+          <div class="metric-sub" id="pres-trend">Station baseline (~917 hPa)</div>
+        </div>
+
+        <div class="glass metric-card">
+          <div class="metric-top">
+            <span class="metric-title">Dew Point</span>
+            <span class="metric-icon">🌫️</span>
+          </div>
+          <div class="metric-val" id="dp">-- °C</div>
+          <div class="metric-sub" id="dp-note">Condensation threshold</div>
+        </div>
+
+        <div class="glass metric-card">
+          <div class="metric-top">
+            <span class="metric-title">Feels Like</span>
+            <span class="metric-icon">🌡️</span>
+          </div>
+          <div class="metric-val" id="fl">-- °C</div>
+          <div class="metric-sub">Heat-index adjusted</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Sparkline Trend Card -->
+    <section class="glass">
+      <div class="chart-header">
+        <span class="chart-title">📈 Recent Sensor Trend (Rolling History)</span>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>Temperature (°C)</span>
+          <span class="legend-item"><span class="swatch" style="background:#c084fc"></span>Humidity (%)</span>
+        </div>
+      </div>
+      <div id="sparkline-wrap">
+        <svg id="sparkline-svg" viewBox="0 0 800 130" preserveAspectRatio="none"></svg>
+      </div>
+    </section>
+
+    <!-- Gemini AI Assistant Card -->
+    <section class="glass ai-card">
+      <div class="ai-header">
+        <span class="ai-badge">✨ Gemini AI Weather Assistant</span>
+      </div>
       <div id="ai-summary">Waiting for first 30-minute Gemini summary...</div>
 
       <div class="ask-row">
@@ -160,9 +556,7 @@
         <button class="chip" onclick="quickAsk('What is the short-term weather outlook based on dew point and pressure?')">Weather outlook?</button>
       </div>
       <div id="ask-reply"></div>
-    </div>
-
-    <div id="status">Connecting to Google Cloud...</div>
+    </section>
   </div>
 
   <script>
@@ -189,6 +583,9 @@
         year: "numeric"
       });
     }
+
+    updateClock();
+    setInterval(updateClock, 250);
 
     function callAppsScript(params = {}) {
       return new Promise((resolve, reject) => {
@@ -225,6 +622,53 @@
       return r && parseFloat(r.pres) > 300 && parseFloat(r.hum) > 0;
     }
 
+    function getComfortLabel(temp, hum) {
+      if (hum >= 88) return "Very Humid";
+      if (temp > 30) return "Warm";
+      if (temp < 19) return "Cool";
+      if (hum >= 40 && hum <= 70) return "Comfortable";
+      return "Mild & Humid";
+    }
+
+    function renderSparkline(history) {
+      const svg = document.getElementById("sparkline-svg");
+      const valid = Array.isArray(history) ? history.filter(isValidReading) : [];
+      if (valid.length < 2) {
+        svg.innerHTML = `<text x="400" y="70" fill="#94a3b8" font-size="13" text-anchor="middle">Collecting history points for trend graph...</text>`;
+        return;
+      }
+
+      const w = 800, h = 130, padX = 12, padY = 16;
+      const temps = valid.map(r => parseFloat(r.temp));
+      const hums  = valid.map(r => parseFloat(r.hum));
+
+      const minT = Math.min(...temps) - 0.3, maxT = Math.max(...temps) + 0.3;
+      const minH = Math.min(...hums) - 2,   maxH = Math.max(...hums) + 2;
+
+      const toPoints = (arr, minV, maxV) => arr.map((v, i) => {
+        const x = padX + (i / (arr.length - 1)) * (w - padX * 2);
+        const y = h - padY - ((v - minV) / (maxV - minV || 1)) * (h - padY * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+
+      const tempPts = toPoints(temps, minT, maxT);
+      const humPts  = toPoints(hums, minH, maxH);
+      const areaPts = `${padX},${h - padY} ${tempPts} ${w - padX},${h - padY}`;
+
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="tempFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
+          </linearGradient>
+        </defs>
+        <line x1="${padX}" y1="${h/2}" x2="${w - padX}" y2="${h/2}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="4 4" />
+        <polygon points="${areaPts}" fill="url(#tempFill)" />
+        <polyline fill="none" stroke="#c084fc" stroke-width="2" stroke-dasharray="5 4" points="${humPts}" />
+        <polyline fill="none" stroke="#38bdf8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" points="${tempPts}" />
+      `;
+    }
+
     async function fetchWeather() {
       try {
         const data = await callAppsScript();
@@ -249,16 +693,41 @@
             alertBox.style.display = "none";
           }
 
-          document.getElementById("temp").textContent = `${parseFloat(displayData.temp).toFixed(1)} °C`;
-          document.getElementById("hum").textContent  = `${parseFloat(displayData.hum).toFixed(0)} %`;
-          document.getElementById("pres").textContent = `${parseFloat(displayData.pres).toFixed(1)} hPa`;
-          document.getElementById("dp").textContent   = `${parseFloat(displayData.dp).toFixed(1)} °C`;
-          document.getElementById("fl").textContent   = `${parseFloat(displayData.fl).toFixed(1)} °C`;
+          const t  = parseFloat(displayData.temp);
+          const hu = parseFloat(displayData.hum);
+          const pr = parseFloat(displayData.pres);
+          const dp = parseFloat(displayData.dp);
+          const fl = parseFloat(displayData.fl);
+
+          document.getElementById("temp").textContent = `${t.toFixed(1)} °C`;
+          document.getElementById("hum").textContent  = `${hu.toFixed(0)} %`;
+          document.getElementById("pres").textContent = `${pr.toFixed(1)} hPa`;
+          document.getElementById("dp").textContent   = `${dp.toFixed(1)} °C`;
+          document.getElementById("fl").textContent   = `${fl.toFixed(1)} °C`;
+
+          document.getElementById("comfort-tag").textContent = getComfortLabel(t, hu);
+          document.getElementById("hum-bar").style.width = `${Math.min(100, Math.max(0, hu))}%`;
+
+          const spread = (t - dp).toFixed(1);
+          document.getElementById("dp-note").textContent = spread <= 1.5
+            ? `Spread ${spread}°C • Mist/fog likely`
+            : `Spread ${spread}°C from ambient`;
+
+          if (Array.isArray(data.history)) {
+            renderSparkline(data.history);
+            const validHist = data.history.filter(isValidReading);
+            if (validHist.length >= 2) {
+              const firstP = parseFloat(validHist[0].pres);
+              const deltaP = pr - firstP;
+              const arrow = deltaP >= 0.4 ? "↑ Rising" : (deltaP <= -0.4 ? "↓ Falling" : "→ Steady");
+              document.getElementById("pres-trend").textContent = `${arrow} (${deltaP >= 0 ? "+" : ""}${deltaP.toFixed(1)} hPa)`;
+            }
+          }
 
           if (data.aiSummary) {
             document.getElementById("ai-summary").textContent = data.aiSummary;
           }
-          document.getElementById("status").textContent = `Last ESP32 sync: ${data.timestamp} IST`;
+          document.getElementById("status").textContent = `Synced ${data.timestamp} IST`;
         }
       } catch (err) {
         document.getElementById("status").textContent = "Waiting for ESP32 sensor upload...";
@@ -267,12 +736,10 @@
 
     async function triggerInstantRead() {
       const status = document.getElementById("status");
-      status.textContent = "⚡ Asking ESP32 for an instant sensor reading...";
+      status.textContent = "⚡ Requesting instant sensor read...";
       try {
         await callAppsScript({ trigger: "1" });
-        setTimeout(() => {
-          fetchWeather();
-        }, 6500);
+        setTimeout(fetchWeather, 6500);
       } catch (e) {
         status.textContent = "Trigger failed — check connection.";
       }
@@ -298,9 +765,7 @@
       }
     }
 
-    setInterval(updateClock, 250);
     setInterval(fetchWeather, 30000);
-    updateClock();
     fetchWeather();
   </script>
 </body>
