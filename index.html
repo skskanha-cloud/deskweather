@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d1117" />
+  <link rel="manifest" href="manifest.json" />
   <title>DeskWeather + Gemini AI</title>
   <style>
     :root {
@@ -11,6 +13,7 @@
       --border: #30363d;
       --accent: #58a6ff;
       --ai: #a371f7;
+      --warn: #d29922;
       --text: #e6edf3;
       --muted: #8b949e;
     }
@@ -55,6 +58,17 @@
     button:hover { border-color: var(--accent); color: var(--accent); }
     button.primary { background: #1f6feb; border-color: #388bfd; color: #fff; }
     button.primary:hover { background: #388bfd; }
+    #sensor-alert {
+      display: none;
+      background: rgba(210, 153, 34, 0.15);
+      border: 1px solid var(--warn);
+      color: #f0c674;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      text-align: center;
+      margin-bottom: 16px;
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -122,6 +136,8 @@
       </div>
     </div>
 
+    <div id="sensor-alert"></div>
+
     <div class="grid">
       <div class="card"><div class="label">Temperature</div><div class="value" id="temp">-- °C</div></div>
       <div class="card"><div class="label">Humidity</div><div class="value" id="hum">-- %</div></div>
@@ -135,13 +151,13 @@
       <div id="ai-summary">Waiting for first 30-minute Gemini summary...</div>
 
       <div class="ask-row">
-        <input type="text" id="question" placeholder="Ask Gemini anything about your room weather..." onkeydown="if(event.key==='Enter') askGemini()" />
+        <input type="text" id="question" placeholder="Ask Gemini anything about your local weather..." onkeydown="if(event.key==='Enter') askGemini()" />
         <button class="primary" onclick="askGemini()">Ask Gemini</button>
       </div>
       <div class="chips">
-        <button class="chip" onclick="quickAsk('How is the room comfort right now?')">Room comfort?</button>
+        <button class="chip" onclick="quickAsk('How are the current weather conditions and comfort?')">Comfort &amp; conditions?</button>
         <button class="chip" onclick="quickAsk('What is the temperature and pressure trend?')">Trend check?</button>
-        <button class="chip" onclick="quickAsk('Should I open a window or turn on a fan?')">Ventilation advice?</button>
+        <button class="chip" onclick="quickAsk('What is the short-term weather outlook based on dew point and pressure?')">Weather outlook?</button>
       </div>
       <div id="ask-reply"></div>
     </div>
@@ -151,6 +167,10 @@
 
   <script>
     const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9zCJ8nJjugG6YW7JBeQ0FDYUa6en190gUvPhmh1tC6Hm4xkPrwk9kPs8zTrd0VsFJ/exec";
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
 
     function updateClock() {
       const now = new Date();
@@ -170,7 +190,6 @@
       });
     }
 
-    // CORS-proof JSONP loader for Google Apps Script
     function callAppsScript(params = {}) {
       return new Promise((resolve, reject) => {
         const cbName = "cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
@@ -202,15 +221,40 @@
       });
     }
 
+    function isValidReading(r) {
+      return r && parseFloat(r.pres) > 300 && parseFloat(r.hum) > 0;
+    }
+
     async function fetchWeather() {
       try {
         const data = await callAppsScript();
         if (data && data.temp !== undefined) {
-          document.getElementById("temp").textContent = `${parseFloat(data.temp).toFixed(1)} °C`;
-          document.getElementById("hum").textContent  = `${parseFloat(data.hum).toFixed(0)} %`;
-          document.getElementById("pres").textContent = `${parseFloat(data.pres).toFixed(1)} hPa`;
-          document.getElementById("dp").textContent   = `${parseFloat(data.dp).toFixed(1)} °C`;
-          document.getElementById("fl").textContent   = `${parseFloat(data.fl).toFixed(1)} °C`;
+          const alertBox = document.getElementById("sensor-alert");
+          let displayData = data;
+
+          if (!isValidReading(data)) {
+            const validHistory = Array.isArray(data.history)
+              ? [...data.history].reverse().find(isValidReading)
+              : null;
+
+            if (validHistory) {
+              displayData = validHistory;
+              alertBox.style.display = "block";
+              alertBox.textContent = `⚠️ Sensor glitch at ${data.timestamp} IST (0 hPa). Showing last valid reading from ${validHistory.timestamp} IST.`;
+            } else {
+              alertBox.style.display = "block";
+              alertBox.textContent = `⚠️ Sensor reading error at ${data.timestamp} IST — check AHT20/BMP280 wiring.`;
+            }
+          } else {
+            alertBox.style.display = "none";
+          }
+
+          document.getElementById("temp").textContent = `${parseFloat(displayData.temp).toFixed(1)} °C`;
+          document.getElementById("hum").textContent  = `${parseFloat(displayData.hum).toFixed(0)} %`;
+          document.getElementById("pres").textContent = `${parseFloat(displayData.pres).toFixed(1)} hPa`;
+          document.getElementById("dp").textContent   = `${parseFloat(displayData.dp).toFixed(1)} °C`;
+          document.getElementById("fl").textContent   = `${parseFloat(displayData.fl).toFixed(1)} °C`;
+
           if (data.aiSummary) {
             document.getElementById("ai-summary").textContent = data.aiSummary;
           }
@@ -241,23 +285,19 @@
 
     async function askGemini() {
       const q = document.getElementById("question").value.trim();
-      if (!q) return;
-      const box = document.getElementById("ask-reply");
-      box.style.display = "block";
-      box.textContent = "✨ Gemini is analyzing your live sensor data...";
-      try {
-        const data = await callAppsScript({ ask: q });
-        box.textContent = data.answer || "No response from Gemini.";
-        setTimeout(fetchWeather, 6500);
-      } catch (e) {
-        box.textContent = "Could not reach Gemini endpoint.";
-      }
-    }
-
-    setInterval(updateClock, 250);
-    setInterval(fetchWeather, 30000);
-    updateClock();
-    fetchWeather();
-  </script>
-</body>
-</html>
+if (!q) return;
+const box = document.getElementById("ask-reply");
+box.style.display = "block";
+box.textContent = "✨ Gemini is analyzing your live sensor data...";
+try {
+const data = await callAppsScript({ ask: q });
+box.textContent = data.answer || "No response from Gemini.";
+setTimeout(fetchWeather, 6500);
+} catch (e) {
+box.textContent = "Could not reach Gemini endpoint.";
+}
+}
+setInterval(updateClock, 250);
+setInterval(fetchWeather, 30000);
+updateClock();
+fetchWeather();
