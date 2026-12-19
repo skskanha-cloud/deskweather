@@ -18,6 +18,7 @@
       --ai: #c084fc;
       --good: #34d399;
       --warn: #fbbf24;
+      --danger: #f87171;
       --text: #f1f5f9;
       --muted: #94a3b8;
     }
@@ -320,6 +321,107 @@
       transition: width 0.5s ease;
     }
 
+    /* Radar Security Card */
+    .radar-card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-color: rgba(52, 211, 153, 0.25);
+    }
+
+    .radar-card.disarmed {
+      border-color: rgba(248, 113, 113, 0.28);
+    }
+
+    .radar-info {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .radar-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 1.25rem;
+      background: rgba(52, 211, 153, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+
+    .radar-card.disarmed .radar-icon {
+      background: rgba(248, 113, 113, 0.14);
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+
+    .radar-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .radar-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
+
+    .radar-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      color: var(--good);
+    }
+
+    .radar-badge.disarmed {
+      background: rgba(248, 113, 113, 0.16);
+      border-color: rgba(248, 113, 113, 0.4);
+      color: var(--danger);
+    }
+
+    .radar-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .radar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    button.btn-arm {
+      background: rgba(52, 211, 153, 0.15);
+      border-color: rgba(52, 211, 153, 0.4);
+      color: var(--good);
+    }
+
+    button.btn-arm:hover {
+      background: rgba(52, 211, 153, 0.25);
+      color: #fff;
+    }
+
+    button.btn-disarm {
+      background: rgba(248, 113, 113, 0.15);
+      border-color: rgba(248, 113, 113, 0.4);
+      color: var(--danger);
+    }
+
+    button.btn-disarm:hover {
+      background: rgba(248, 113, 113, 0.25);
+      color: #fff;
+    }
+
     /* Trend Chart Card */
     .chart-header {
       display: flex;
@@ -525,6 +627,23 @@
       </div>
     </section>
 
+    <!-- Radar Security Card -->
+    <section class="glass radar-card" id="radar-card">
+      <div class="radar-info">
+        <div class="radar-icon">📡</div>
+        <div>
+          <div class="radar-title-row">
+            <span class="radar-title">RCWL-0516 Radar Motion Sensor</span>
+            <span class="radar-badge" id="radar-badge">Checking...</span>
+          </div>
+          <div class="radar-meta" id="last-motion">Last motion: Checking log...</div>
+        </div>
+      </div>
+      <div class="radar-actions">
+        <button class="btn-disarm" id="radar-toggle-btn" onclick="toggleRadar()">Disarm Radar</button>
+      </div>
+    </section>
+
     <!-- Live Sparkline Trend Card -->
     <section class="glass">
       <div class="chart-header">
@@ -561,6 +680,7 @@
 
   <script>
     const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9zCJ8nJjugG6YW7JBeQ0FDYUa6en190gUvPhmh1tC6Hm4xkPrwk9kPs8zTrd0VsFJ/exec";
+    let currentRadarArmed = true;
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -616,6 +736,52 @@
 
         document.body.appendChild(script);
       });
+    }
+
+    function updateRadarUI(isArmed, lastMotion) {
+      currentRadarArmed = Boolean(isArmed);
+      const card  = document.getElementById("radar-card");
+      const badge = document.getElementById("radar-badge");
+      const btn   = document.getElementById("radar-toggle-btn");
+      const meta  = document.getElementById("last-motion");
+
+      if (currentRadarArmed) {
+        card.classList.remove("disarmed");
+        badge.classList.remove("disarmed");
+        badge.textContent = "🟢 Armed";
+        btn.className = "btn-disarm";
+        btn.textContent = "Disarm Radar";
+      } else {
+        card.classList.add("disarmed");
+        badge.classList.add("disarmed");
+        badge.textContent = "🔴 Disarmed";
+        btn.className = "btn-arm";
+        btn.textContent = "Arm Radar";
+      }
+
+      if (lastMotion !== undefined) {
+        meta.textContent = lastMotion
+          ? `Last motion detected: ${lastMotion} IST`
+          : "Last motion detected: No alerts recorded yet";
+      }
+    }
+
+    async function toggleRadar() {
+      const btn = document.getElementById("radar-toggle-btn");
+      const nextState = !currentRadarArmed;
+      btn.disabled = true;
+      btn.textContent = "Updating...";
+
+      try {
+        const res = await callAppsScript({ arm: nextState ? "1" : "0" });
+        if (res && res.radarArmed !== undefined) {
+          updateRadarUI(res.radarArmed);
+        }
+      } catch (e) {
+        document.getElementById("status").textContent = "Failed to toggle radar state.";
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function isValidReading(r) {
@@ -712,6 +878,10 @@
           document.getElementById("dp-note").textContent = spread <= 1.5
             ? `Spread ${spread}°C • Mist/fog likely`
             : `Spread ${spread}°C from ambient`;
+
+          if (data.radarArmed !== undefined) {
+            updateRadarUI(data.radarArmed, data.lastMotion);
+          }
 
           if (Array.isArray(data.history)) {
             renderSparkline(data.history);
