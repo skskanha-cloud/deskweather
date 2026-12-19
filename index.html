@@ -560,7 +560,7 @@
       </div>
       <div class="top-controls">
         <div class="sync-pill">
-          <span class="dot"></span>
+          <span class="dot" id="sync-dot"></span>
           <span id="status">Connecting to Google Cloud...</span>
         </div>
         <button class="primary" onclick="triggerInstantRead()">⚡ Read Now</button>
@@ -681,6 +681,7 @@
   <script>
     const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9zCJ8nJjugG6YW7JBeQ0FDYUa6en190gUvPhmh1tC6Hm4xkPrwk9kPs8zTrd0VsFJ/exec";
     let currentRadarArmed = true;
+    let isFetchingWeather = false;
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -706,6 +707,15 @@
 
     updateClock();
     setInterval(updateClock, 250);
+
+    function setSyncStatus(text, color = "var(--good)") {
+      const dot = document.getElementById("sync-dot");
+      if (dot) {
+        dot.style.background = color;
+        dot.style.boxShadow = `0 0 8px ${color}`;
+      }
+      document.getElementById("status").textContent = text;
+    }
 
     function callAppsScript(params = {}) {
       return new Promise((resolve, reject) => {
@@ -776,9 +786,12 @@
         const res = await callAppsScript({ arm: nextState ? "1" : "0" });
         if (res && res.radarArmed !== undefined) {
           updateRadarUI(res.radarArmed);
+        } else {
+          updateRadarUI(currentRadarArmed);
         }
       } catch (e) {
-        document.getElementById("status").textContent = "Failed to toggle radar state.";
+        updateRadarUI(currentRadarArmed);
+        setSyncStatus("Failed to toggle radar state.", "var(--danger)");
       } finally {
         btn.disabled = false;
       }
@@ -835,83 +848,87 @@
       `;
     }
 
-    async function fetchWeather() {
-      try {
-        const data = await callAppsScript();
-        if (data && data.temp !== undefined) {
-          const alertBox = document.getElementById("sensor-alert");
-          let displayData = data;
+    function renderDashboard(data) {
+      const alertBanner = document.getElementById("sensor-alert");
+      let displayData = data;
 
-          if (!isValidReading(data)) {
-            const validHistory = Array.isArray(data.history)
-              ? [...data.history].reverse().find(isValidReading)
-              : null;
-
-            if (validHistory) {
-              displayData = validHistory;
-              alertBox.style.display = "block";
-              alertBox.textContent = `⚠️ Sensor glitch at ${data.timestamp} IST (0 hPa). Showing last valid reading from ${validHistory.timestamp} IST.`;
-            } else {
-              alertBox.style.display = "block";
-              alertBox.textContent = `⚠️ Sensor reading error at ${data.timestamp} IST — check AHT20/BMP280 wiring.`;
-            }
-          } else {
-            alertBox.style.display = "none";
-          }
-
-          const t  = parseFloat(displayData.temp);
-          const hu = parseFloat(displayData.hum);
-          const pr = parseFloat(displayData.pres);
-          const dp = parseFloat(displayData.dp);
-          const fl = parseFloat(displayData.fl);
-
-          document.getElementById("temp").textContent = `${t.toFixed(1)} °C`;
-          document.getElementById("hum").textContent  = `${hu.toFixed(0)} %`;
-          document.getElementById("pres").textContent = `${pr.toFixed(1)} hPa`;
-          document.getElementById("dp").textContent   = `${dp.toFixed(1)} °C`;
-          document.getElementById("fl").textContent   = `${fl.toFixed(1)} °C`;
-
-          document.getElementById("comfort-tag").textContent = getComfortLabel(t, hu);
-          document.getElementById("hum-bar").style.width = `${Math.min(100, Math.max(0, hu))}%`;
-
-          const spread = (t - dp).toFixed(1);
-          document.getElementById("dp-note").textContent = spread <= 1.5
-            ? `Spread ${spread}°C • Mist/fog likely`
-            : `Spread ${spread}°C from ambient`;
-
-          if (data.radarArmed !== undefined) {
-            updateRadarUI(data.radarArmed, data.lastMotion);
-          }
-
-          if (Array.isArray(data.history)) {
-            renderSparkline(data.history);
-            const validHist = data.history.filter(isValidReading);
-            if (validHist.length >= 2) {
-              const firstP = parseFloat(validHist[0].pres);
-              const deltaP = pr - firstP;
-              const arrow = deltaP >= 0.4 ? "↑ Rising" : (deltaP <= -0.4 ? "↓ Falling" : "→ Steady");
-              document.getElementById("pres-trend").textContent = `${arrow} (${deltaP >= 0 ? "+" : ""}${deltaP.toFixed(1)} hPa)`;
-            }
-          }
-
-          if (data.aiSummary) {
-            document.getElementById("ai-summary").textContent = data.aiSummary;
-          }
-          document.getElementById("status").textContent = `Synced ${data.timestamp} IST`;
+      if (!isValidReading(data)) {
+        const validHist = Array.isArray(data.history) ? data.history.filter(isValidReading) : [];
+        if (validHist.length > 0) {
+          displayData = validHist[validHist.length - 1];
+          alertBanner.style.display = "block";
+          alertBanner.textContent = "⚠️ Latest sensor reading looked invalid — displaying last verified reading.";
         }
-      } catch (err) {
-        document.getElementById("status").textContent = "Waiting for ESP32 sensor upload...";
+      } else {
+        alertBanner.style.display = "none";
+      }
+
+      const t  = parseFloat(displayData.temp);
+      const hu = parseFloat(displayData.hum);
+      const pr = parseFloat(displayData.pres);
+      const dp = parseFloat(displayData.dp);
+      const fl = parseFloat(displayData.fl);
+
+      document.getElementById("temp").textContent = `${t.toFixed(1)} °C`;
+      document.getElementById("hum").textContent  = `${hu.toFixed(0)} %`;
+      document.getElementById("pres").textContent = `${pr.toFixed(1)} hPa`;
+      document.getElementById("dp").textContent   = `${dp.toFixed(1)} °C`;
+      document.getElementById("fl").textContent   = `${fl.toFixed(1)} °C`;
+
+      document.getElementById("comfort-tag").textContent = getComfortLabel(t, hu);
+      document.getElementById("hum-bar").style.width = `${Math.min(100, Math.max(0, hu))}%`;
+
+      const spread = (t - dp).toFixed(1);
+      document.getElementById("dp-note").textContent = spread <= 1.5
+        ? `Spread ${spread}°C • Mist/fog likely`
+        : `Spread ${spread}°C from ambient`;
+
+      if (data.radarArmed !== undefined) {
+        updateRadarUI(data.radarArmed, data.lastMotion);
+      }
+
+      if (Array.isArray(data.history)) {
+        renderSparkline(data.history);
+        const validHist = data.history.filter(isValidReading);
+        if (validHist.length >= 2) {
+          const firstP = parseFloat(validHist[0].pres);
+          const deltaP = pr - firstP;
+          const arrow = deltaP >= 0.4 ? "↑ Rising" : (deltaP <= -0.4 ? "↓ Falling" : "→ Steady");
+          document.getElementById("pres-trend").textContent = `${arrow} (${deltaP >= 0 ? "+" : ""}${deltaP.toFixed(1)} hPa)`;
+        }
+      }
+
+      if (data.aiSummary) {
+        document.getElementById("ai-summary").textContent = data.aiSummary;
+      }
+      setSyncStatus(`Synced ${displayData.timestamp} IST`, "var(--good)");
+    }
+
+    async function fetchWeather(force = false) {
+      if (isFetchingWeather || (!force && document.hidden)) return;
+      isFetchingWeather = true;
+
+      try {
+        const data = await callAppsScript({});
+        if (data && data.temp !== undefined) {
+          renderDashboard(data);
+        } else if (data && data.error) {
+          setSyncStatus(data.error, "var(--warn)");
+        }
+      } catch (e) {
+        setSyncStatus("Unable to reach Google Cloud", "var(--danger)");
+      } finally {
+        isFetchingWeather = false;
       }
     }
 
     async function triggerInstantRead() {
-      const status = document.getElementById("status");
-      status.textContent = "⚡ Requesting instant sensor read...";
+      setSyncStatus("⚡ Requesting instant sensor read...", "var(--accent)");
       try {
         await callAppsScript({ trigger: "1" });
-        setTimeout(fetchWeather, 6500);
+        setTimeout(() => fetchWeather(true), 6500);
       } catch (e) {
-        status.textContent = "Trigger failed — check connection.";
+        setSyncStatus("Trigger failed — check connection.", "var(--danger)");
       }
     }
 
@@ -929,14 +946,18 @@
       try {
         const data = await callAppsScript({ ask: q });
         box.textContent = data.answer || "No response from Gemini.";
-        setTimeout(fetchWeather, 6500);
+        setTimeout(() => fetchWeather(true), 6500);
       } catch (e) {
         box.textContent = "Could not reach Gemini endpoint.";
       }
     }
 
-    setInterval(fetchWeather, 30000);
-    fetchWeather();
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) fetchWeather(true);
+    });
+
+    fetchWeather(true);
+    setInterval(() => fetchWeather(false), 30000);
   </script>
 </body>
 </html>
