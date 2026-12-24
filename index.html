@@ -1023,7 +1023,7 @@
       document.getElementById("location-editor").classList.remove("open");
     }
 
-        async function saveManualLocation() {
+    async function saveManualLocation() {
       const input = document.getElementById("manual-location-input");
       const saveBtn = document.getElementById("save-loc-btn");
       const msgEl = document.getElementById("loc-verify-msg");
@@ -1045,11 +1045,15 @@
 
       let verifiedLabel = null;
       let notFound = false;
+      const query = encodeURIComponent(val);
 
       // 1. Primary: OpenStreetMap Nominatim
       try {
-        const nomUrl = `https://openstreetmap.org{encodeURIComponent(val)}`;
-        const res = await fetch(nomUrl, { headers: { "Accept": "application/json" } });
+        const nomHost = "https://openstreetmap.org";
+        const nomPath = "/search?format=json&addressdetails=1&limit=1&accept-language=en&q=";
+        const res = await fetch(nomHost + nomPath + query, {
+          headers: { "Accept": "application/json" }
+        });
         if (res.ok) {
           const results = await res.json();
           if (Array.isArray(results) && results.length > 0) {
@@ -1064,14 +1068,15 @@
           }
         }
       } catch (err) {
-        // Nominatim blocked (e.g. file:// origin or rate limit) — will try Photon OSM fallback
+        // Nominatim blocked or unreachable — will try Photon OSM fallback
       }
 
       // 2. Fallback: Photon (OpenStreetMap data with full CORS support)
       if (!verifiedLabel && !notFound) {
         try {
-          const photonUrl = `https://komoot.io{encodeURIComponent(val)}&limit=1&lang=en`;
-          const res = await fetch(photonUrl);
+          const photonHost = "https://komoot.io";
+          const photonPath = "/api/?limit=1&lang=en&q=";
+          const res = await fetch(photonHost + photonPath + query);
           if (res.ok) {
             const data = await res.json();
             if (data && Array.isArray(data.features) && data.features.length > 0) {
@@ -1105,6 +1110,7 @@
         msgEl.textContent = "⚠️ Could not reach OpenStreetMap to verify. Check your internet connection.";
       }
     }
+
 
 
 
