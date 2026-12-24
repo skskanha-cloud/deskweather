@@ -1043,42 +1043,69 @@
       msgEl.style.color = "var(--muted)";
       msgEl.textContent = "Checking address with OpenStreetMap...";
 
+      let verifiedLabel = null;
+      let notFound = false;
+
+      // 1. Primary: OpenStreetMap Nominatim
       try {
-        const res = await fetch(
-          `https://openstreetmap.org{encodeURIComponent(val)}`
-        );
-        if (!res.ok) throw new Error("Lookup failed");
-
-        const results = await res.json();
-        if (!Array.isArray(results) || results.length === 0) {
-          msgEl.style.color = "var(--warn)";
-          msgEl.textContent = "⚠️ Address not found on OpenStreetMap. Try adding city or state (e.g. Dommasandra, Bengaluru).";
-          return;
+        const nomUrl = `https://openstreetmap.org{encodeURIComponent(val)}`;
+        const res = await fetch(nomUrl, { headers: { "Accept": "application/json" } });
+        if (res.ok) {
+          const results = await res.json();
+          if (Array.isArray(results) && results.length > 0) {
+            const addr = results[0].address || {};
+            const area = addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city_district;
+            const city = addr.city || addr.state_district || addr.county;
+            const state = addr.state;
+            const parts = [area, city, state].filter((v, i, arr) => v && arr.indexOf(v) === i);
+            verifiedLabel = parts.length ? parts.join(", ") : results[0].display_name.split(",").slice(0, 3).join(",").trim();
+          } else {
+            notFound = true;
+          }
         }
+      } catch (err) {
+        // Nominatim blocked (e.g. file:// origin or rate limit) — will try Photon OSM fallback
+      }
 
-        const addr = results[0].address || {};
-        const area = addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city_district;
-        const city = addr.city || addr.state_district || addr.county;
-        const state = addr.state;
-        const parts = [area, city, state].filter((v, i, arr) => v && arr.indexOf(v) === i);
-        const verifiedLabel = parts.length ? parts.join(", ") : results[0].display_name.split(",").slice(0, 3).join(",").trim();
-
+      // 2. Fallback: Photon (OpenStreetMap data with full CORS support)
+      if (!verifiedLabel && !notFound) {
         try {
-          localStorage.setItem(MANUAL_LOCATION_KEY, verifiedLabel);
-        } catch (e) {}
+          const photonUrl = `https://komoot.io{encodeURIComponent(val)}&limit=1&lang=en`;
+          const res = await fetch(photonUrl);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && Array.isArray(data.features) && data.features.length > 0) {
+              const p = data.features[0].properties || {};
+              const parts = [p.name, p.district || p.locality, p.city || p.county, p.state]
+                .filter((v, i, arr) => v && arr.indexOf(v) === i);
+              verifiedLabel = parts.slice(0, 3).join(", ");
+            } else {
+              notFound = true;
+            }
+          }
+        } catch (err) {
+          // Both services unreachable
+        }
+      }
 
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save";
+
+      if (verifiedLabel) {
+        try { localStorage.setItem(MANUAL_LOCATION_KEY, verifiedLabel); } catch (e) {}
         input.value = verifiedLabel;
         msgEl.style.display = "none";
         applyStationSubtitle(null);
         closeLocationEditor();
-      } catch (e) {
+      } else if (notFound) {
+        msgEl.style.color = "var(--warn)";
+        msgEl.textContent = "⚠️ Address not found on OpenStreetMap. Try adding city or state (e.g. Dommasandra, Bengaluru).";
+      } else {
         msgEl.style.color = "var(--danger)";
         msgEl.textContent = "⚠️ Could not reach OpenStreetMap to verify. Check your internet connection.";
-      } finally {
-        saveBtn.disabled = false;
-        saveBtn.textContent = "Save";
       }
     }
+
 
 
     async function detectViaGPS() {
