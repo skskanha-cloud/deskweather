@@ -74,6 +74,7 @@
       align-items: center;
       gap: 11px;
       min-width: 0;
+      flex: 1;
     }
 
     .brand-icon {
@@ -90,6 +91,7 @@
 
     .brand-text {
       min-width: 0;
+      flex: 1;
     }
 
     .brand h1 {
@@ -101,12 +103,75 @@
       text-overflow: ellipsis;
     }
 
+    .subtitle-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+      min-width: 0;
+    }
+
     .brand p {
       font-size: 0.76rem;
       color: var(--muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      cursor: pointer;
+    }
+
+    .brand p:hover {
+      color: var(--accent);
+    }
+
+    .edit-loc-btn {
+      background: rgba(30, 41, 59, 0.75);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      min-height: 24px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .edit-loc-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Inline Location Editor Bar */
+    #location-editor {
+      display: none;
+      background: var(--surface-elevated);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-glow);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    #location-editor.open {
+      display: flex;
+    }
+
+    #location-editor input[type="text"] {
+      flex: 1;
+      min-width: 190px;
+      min-height: 40px;
+      padding: 8px 12px;
+      font-size: 16px;
+    }
+
+    .loc-editor-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .top-controls {
@@ -731,6 +796,14 @@
         width: 100%;
         min-height: 44px;
       }
+
+      .loc-editor-actions {
+        width: 100%;
+      }
+
+      .loc-editor-actions button {
+        flex: 1;
+      }
     }
   </style>
 </head>
@@ -742,7 +815,10 @@
         <div class="brand-icon">⛅</div>
         <div class="brand-text">
           <h1>DeskWeather Station</h1>
-          <p id="station-subtitle">Detecting Station Location... • Live ESP32 Telemetry</p>
+          <div class="subtitle-row">
+            <p id="station-subtitle" onclick="openLocationEditor()" title="Click to edit station location">Live ESP32 Telemetry</p>
+            <button class="edit-loc-btn" onclick="openLocationEditor()" title="Edit Station Location">✎ Edit</button>
+          </div>
         </div>
       </div>
       <div class="top-controls">
@@ -753,6 +829,16 @@
         <button class="primary" id="read-now-btn" onclick="triggerInstantRead()">⚡ Read Now</button>
       </div>
     </header>
+
+    <!-- Manual Location Entry Bar -->
+    <div id="location-editor">
+      <input type="text" id="manual-location-input" placeholder="Enter station location (e.g. Dommasandra, Bengaluru)" onkeydown="if(event.key==='Enter') saveManualLocation()" />
+      <div class="loc-editor-actions">
+        <button class="primary" onclick="saveManualLocation()">Save</button>
+        <button id="gps-detect-btn" onclick="detectViaGPS()">📍 Auto GPS</button>
+        <button class="btn-subtle" onclick="closeLocationEditor()">Cancel</button>
+      </div>
+    </div>
 
     <div id="sensor-alert"></div>
 
@@ -893,16 +979,105 @@
   <script>
     const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9zCJ8nJjugG6YW7JBeQ0FDYUa6en190gUvPhmh1tC6Hm4xkPrwk9kPs8zTrd0VsFJ/exec";
     const MOTION_LOG_KEY = "deskweather_motion_history_v1";
-    const LOCATION_CACHE_KEY = "deskweather_geo_label_v1";
+    const MANUAL_LOCATION_KEY = "deskweather_manual_location_v1";
+    const OLD_GEO_CACHE_KEY = "deskweather_geo_label_v1";
     const DEFAULT_READOUT = "Tap or slide graph to inspect";
     let currentRadarArmed = true;
     let isFetchingWeather = false;
     let isAskingGemini = false;
     let chartPointsCache = [];
 
+    // Clear old IP-cached location from v3 so inaccurate ISP gateways never stick
+    try { localStorage.removeItem(OLD_GEO_CACHE_KEY); } catch (e) {}
+
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
+
+    function getSavedLocation() {
+      try {
+        return (localStorage.getItem(MANUAL_LOCATION_KEY) || "").trim();
+      } catch (e) {
+        return "";
+      }
+    }
+
+    function applyStationSubtitle(serverLoc) {
+      const manual = getSavedLocation();
+      const label = manual || (serverLoc && String(serverLoc).trim()) || "Live ESP32 Telemetry";
+      document.getElementById("station-subtitle").textContent =
+        label === "Live ESP32 Telemetry" ? label : `${label} • Live ESP32 Telemetry`;
+    }
+
+    function openLocationEditor() {
+      const editor = document.getElementById("location-editor");
+      const input = document.getElementById("manual-location-input");
+      input.value = getSavedLocation();
+      editor.classList.add("open");
+      input.focus();
+    }
+
+    function closeLocationEditor() {
+      document.getElementById("location-editor").classList.remove("open");
+    }
+
+    function saveManualLocation() {
+      const val = document.getElementById("manual-location-input").value.trim();
+      try {
+        if (val) {
+          localStorage.setItem(MANUAL_LOCATION_KEY, val);
+        } else {
+          localStorage.removeItem(MANUAL_LOCATION_KEY);
+        }
+      } catch (e) {}
+      applyStationSubtitle(null);
+      closeLocationEditor();
+    }
+
+    async function detectViaGPS() {
+      const btn = document.getElementById("gps-detect-btn");
+      const input = document.getElementById("manual-location-input");
+      if (!("geolocation" in navigator)) {
+        input.placeholder = "GPS not supported on this browser";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Locating...";
+
+      try {
+        const pos = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 0
+          });
+        });
+        const { latitude, longitude } = pos.coords;
+        const geoRes = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=12`
+        );
+        if (geoRes.ok) {
+          const geo = await geoRes.json();
+          const addr = geo.address || {};
+          const area = addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city;
+          const city = addr.city || addr.state_district || addr.county || addr.state;
+          const parts = [area, city].filter((v, i, arr) => v && arr.indexOf(v) === i);
+          if (parts.length) {
+            input.value = parts.join(", ");
+            input.focus();
+          }
+        }
+      } catch (e) {
+        input.placeholder = "GPS blocked/unavailable — type location manually";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "📍 Auto GPS";
+      }
+    }
+
+    // Apply saved location immediately on page load
+    applyStationSubtitle(null);
 
     function updateClock() {
       const now = new Date();
@@ -964,92 +1139,6 @@
         document.body.appendChild(script);
       });
     }
-
-    async function resolveFullLocation(data) {
-      // 1. Use explicit full location from Apps Script if provided
-      if (data && data.location && String(data.location).trim().length > 3) {
-        return String(data.location).trim();
-      }
-
-      // 2. Check cached location (valid for 6 hours)
-      try {
-        const cached = JSON.parse(localStorage.getItem(LOCATION_CACHE_KEY) || "null");
-        if (cached && cached.label && (Date.now() - cached.ts) < 6 * 3600 * 1000) {
-          return cached.label;
-        }
-      } catch (e) {}
-
-      // 3. Primary: Browser GPS + OpenStreetMap Nominatim reverse geocoding
-      if ("geolocation" in navigator) {
-        try {
-          const pos = await new Promise((resolve, reject) => {
-            navigator.geolocation.getCurrentPosition(resolve, reject, {
-              enableHighAccuracy: false,
-              timeout: 5000,
-              maximumAge: 3600000
-            });
-          });
-          const { latitude, longitude } = pos.coords;
-          const geoRes = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=10`
-          );
-          if (geoRes.ok) {
-            const geo = await geoRes.json();
-            const addr = geo.address || {};
-            const city = addr.city || addr.town || addr.village || addr.suburb || addr.county;
-            const state = addr.state;
-            const fullLabel = [city, state].filter(Boolean).join(", ");
-            if (fullLabel) {
-              try {
-                localStorage.setItem(LOCATION_CACHE_KEY, JSON.stringify({ label: fullLabel, ts: Date.now() }));
-              } catch (e) {}
-              return fullLabel;
-            }
-          }
-        } catch (e) {
-          // Fall through to IP lookup if GPS permission denied or unavailable
-        }
-      }
-
-      // 4. Fallback 1: BigDataCloud client-side reverse geocode (works without GPS prompt)
-      try {
-        const bdcRes = await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en");
-        if (bdcRes.ok) {
-          const bdc = await bdcRes.json();
-          const city = bdc.city || bdc.locality;
-          const state = bdc.principalSubdivision;
-          const fullLabel = [city, state].filter(Boolean).join(", ");
-          if (fullLabel) {
-            try {
-              localStorage.setItem(LOCATION_CACHE_KEY, JSON.stringify({ label: fullLabel, ts: Date.now() }));
-            } catch (e) {}
-            return fullLabel;
-          }
-        }
-      } catch (e) {}
-
-      // 5. Fallback 2: ipapi.co IP geolocation
-      try {
-        const ipRes = await fetch("https://ipapi.co/json/");
-        if (ipRes.ok) {
-          const ipData = await ipRes.json();
-          const fullLabel = [ipData.city, ipData.region].filter(Boolean).join(", ");
-          if (fullLabel) {
-            try {
-              localStorage.setItem(LOCATION_CACHE_KEY, JSON.stringify({ label: fullLabel, ts: Date.now() }));
-            } catch (e) {}
-            return fullLabel;
-          }
-        }
-      } catch (e) {}
-
-      return "Live ESP32 Station";
-    }
-
-    // Kick off automatic location detection immediately on page load
-    resolveFullLocation(null).then(locLabel => {
-      document.getElementById("station-subtitle").textContent = `${locLabel} • Live ESP32 Telemetry`;
-    });
 
     function loadStoredMotionLog() {
       try {
@@ -1302,8 +1391,7 @@
           return;
         }
 
-        const locLabel = await resolveFullLocation(data);
-        document.getElementById("station-subtitle").textContent = `${locLabel} • Live ESP32 Telemetry`;
+        applyStationSubtitle(data.location);
 
         if (data.radarArmed !== undefined) {
           updateRadarUI(data.radarArmed, data.lastMotion, data.motionHistory);
