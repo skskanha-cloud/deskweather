@@ -321,18 +321,24 @@
       transition: width 0.5s ease;
     }
 
-    /* Radar Security Card */
+    /* Radar Security Card & History Log */
     .radar-card {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
+      flex-direction: column;
+      gap: 14px;
       border-color: rgba(52, 211, 153, 0.25);
     }
 
     .radar-card.disarmed {
       border-color: rgba(248, 113, 113, 0.28);
+    }
+
+    .radar-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
     }
 
     .radar-info {
@@ -397,7 +403,7 @@
     .radar-actions {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     button.btn-arm {
@@ -422,6 +428,59 @@
       color: #fff;
     }
 
+    button.btn-subtle {
+      font-size: 0.76rem;
+      padding: 6px 10px;
+      color: var(--muted);
+    }
+
+    .radar-log-box {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    .radar-log-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .radar-log-list {
+      list-style: none;
+      max-height: 112px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .radar-log-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .radar-log-item .tag {
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      color: var(--warn);
+    }
+
     /* Trend Chart Card */
     .chart-header {
       display: flex;
@@ -429,7 +488,7 @@
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
     .chart-title {
@@ -438,6 +497,26 @@
       text-transform: uppercase;
       letter-spacing: 1px;
       color: var(--text);
+    }
+
+    .chart-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    #chart-hover-readout {
+      font-size: 0.76rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+      min-height: 24px;
+      display: inline-flex;
+      align-items: center;
     }
 
     .chart-legend {
@@ -452,8 +531,9 @@
 
     #sparkline-wrap {
       width: 100%;
-      height: 130px;
+      height: 175px;
       position: relative;
+      cursor: crosshair;
     }
 
     #sparkline-svg {
@@ -555,7 +635,7 @@
         <div class="brand-icon">⛅</div>
         <div>
           <h1>DeskWeather Station</h1>
-          <p>Dommasandra, Bengaluru • Live ESP32 Telemetry</p>
+          <p id="station-subtitle">Detecting Station Location... • Live ESP32 Telemetry</p>
         </div>
       </div>
       <div class="top-controls">
@@ -604,7 +684,7 @@
             <span class="metric-icon">🧭</span>
           </div>
           <div class="metric-val" id="pres">-- hPa</div>
-          <div class="metric-sub" id="pres-trend">Station baseline (~917 hPa)</div>
+          <div class="metric-sub" id="pres-trend">Calibrating station baseline...</div>
         </div>
 
         <div class="glass metric-card">
@@ -629,32 +709,48 @@
 
     <!-- Radar Security Card -->
     <section class="glass radar-card" id="radar-card">
-      <div class="radar-info">
-        <div class="radar-icon">📡</div>
-        <div>
-          <div class="radar-title-row">
-            <span class="radar-title">RCWL-0516 Radar Motion Sensor</span>
-            <span class="radar-badge" id="radar-badge">Checking...</span>
+      <div class="radar-top">
+        <div class="radar-info">
+          <div class="radar-icon">📡</div>
+          <div>
+            <div class="radar-title-row">
+              <span class="radar-title">RCWL-0516 Radar Motion Sensor</span>
+              <span class="radar-badge" id="radar-badge">Checking...</span>
+            </div>
+            <div class="radar-meta" id="last-motion">Last motion: Checking log...</div>
           </div>
-          <div class="radar-meta" id="last-motion">Last motion: Checking log...</div>
+        </div>
+        <div class="radar-actions">
+          <button class="btn-subtle" onclick="clearMotionLog()">Clear Log</button>
+          <button class="btn-disarm" id="radar-toggle-btn" onclick="toggleRadar()">Disarm Radar</button>
         </div>
       </div>
-      <div class="radar-actions">
-        <button class="btn-disarm" id="radar-toggle-btn" onclick="toggleRadar()">Disarm Radar</button>
+
+      <div class="radar-log-box">
+        <div class="radar-log-header">
+          <span>Recent Motion Alert History</span>
+          <span id="motion-count">0 recorded</span>
+        </div>
+        <ul class="radar-log-list" id="radar-log-list">
+          <li class="radar-log-item" style="color: var(--muted);">Waiting for radar telemetry...</li>
+        </ul>
       </div>
     </section>
 
     <!-- Live Sparkline Trend Card -->
     <section class="glass">
       <div class="chart-header">
-        <span class="chart-title">📈 Recent Sensor Trend (Rolling History)</span>
-        <div class="chart-legend">
-          <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>Temperature (°C)</span>
-          <span class="legend-item"><span class="swatch" style="background:#c084fc"></span>Humidity (%)</span>
+        <span class="chart-title">📈 Temperature vs. Feels Like Trend</span>
+        <div class="chart-right">
+          <span id="chart-hover-readout">Hover or tap graph to inspect values</span>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>Temp (°C)</span>
+            <span class="legend-item"><span class="swatch" style="background:#fbbf24"></span>Feels Like (°C)</span>
+          </div>
         </div>
       </div>
       <div id="sparkline-wrap">
-        <svg id="sparkline-svg" viewBox="0 0 800 130" preserveAspectRatio="none"></svg>
+        <svg id="sparkline-svg" viewBox="0 0 800 175" preserveAspectRatio="none"></svg>
       </div>
     </section>
 
@@ -680,8 +776,10 @@
 
   <script>
     const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9zCJ8nJjugG6YW7JBeQ0FDYUa6en190gUvPhmh1tC6Hm4xkPrwk9kPs8zTrd0VsFJ/exec";
+    const MOTION_LOG_KEY = "deskweather_motion_history_v1";
     let currentRadarArmed = true;
     let isFetchingWeather = false;
+    let chartPointsCache = [];
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -748,7 +846,59 @@
       });
     }
 
-    function updateRadarUI(isArmed, lastMotion) {
+    function detectLocationLabel(data) {
+      if (data.location && String(data.location).trim()) {
+        return String(data.location).trim();
+      }
+      if (data.aiSummary) {
+        const match = String(data.aiSummary).match(/\bin\s+([A-Z][A-Za-z0-9\s-]{1,35}?)(?:,|\.|;|\s+over|\s+with|\s+temperature|\s+the)/);
+        if (match && match[1]) {
+          return match[1].trim();
+        }
+      }
+      return "Live ESP32 Station";
+    }
+
+    function loadStoredMotionLog() {
+      try {
+        const raw = localStorage.getItem(MOTION_LOG_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveStoredMotionLog(list) {
+      try {
+        localStorage.setItem(MOTION_LOG_KEY, JSON.stringify(list.slice(0, 20)));
+      } catch (e) {}
+    }
+
+    function clearMotionLog() {
+      localStorage.removeItem(MOTION_LOG_KEY);
+      renderMotionHistory([]);
+    }
+
+    function renderMotionHistory(entries) {
+      const listEl = document.getElementById("radar-log-list");
+      const countEl = document.getElementById("motion-count");
+      countEl.textContent = `${entries.length} recorded`;
+
+      if (!entries.length) {
+        listEl.innerHTML = `<li class="radar-log-item" style="color: var(--muted);">No motion alerts recorded in log.</li>`;
+        return;
+      }
+
+      listEl.innerHTML = entries.map((ts, idx) => `
+        <li class="radar-log-item">
+          <span>🚨 ${ts} IST</span>
+          <span class="tag">${idx === 0 ? "Latest" : "Alert #" + (entries.length - idx)}</span>
+        </li>
+      `).join("");
+    }
+
+    function updateRadarUI(isArmed, lastMotion, serverMotionHistory) {
       currentRadarArmed = Boolean(isArmed);
       const card  = document.getElementById("radar-card");
       const badge = document.getElementById("radar-badge");
@@ -769,11 +919,26 @@
         btn.textContent = "Arm Radar";
       }
 
-      if (lastMotion !== undefined) {
-        meta.textContent = lastMotion
-          ? `Last motion detected: ${lastMotion} IST`
-          : "Last motion detected: No alerts recorded yet";
+      let combined = loadStoredMotionLog();
+      if (Array.isArray(serverMotionHistory)) {
+        serverMotionHistory.forEach(item => {
+          const ts = typeof item === "string" ? item : item?.timestamp;
+          if (ts && !combined.includes(ts)) combined.push(ts);
+        });
       }
+      if (lastMotion && String(lastMotion).trim()) {
+        const cleanTs = String(lastMotion).trim();
+        meta.textContent = `Last motion detected: ${cleanTs} IST`;
+        if (!combined.includes(cleanTs)) {
+          combined.unshift(cleanTs);
+        }
+      } else if (lastMotion !== undefined) {
+        meta.textContent = "Last motion detected: No alerts recorded yet";
+      }
+
+      combined.sort((a, b) => b.localeCompare(a));
+      saveStoredMotionLog(combined);
+      renderMotionHistory(combined);
     }
 
     async function toggleRadar() {
@@ -809,30 +974,66 @@
       return "Mild & Humid";
     }
 
+    function formatShortTime(ts) {
+      if (!ts) return "";
+      const parts = String(ts).split(" ");
+      return parts[1] ? parts[1].slice(0, 5) : String(ts);
+    }
+
     function renderSparkline(history) {
       const svg = document.getElementById("sparkline-svg");
       const valid = Array.isArray(history) ? history.filter(isValidReading) : [];
+      chartPointsCache = [];
+
       if (valid.length < 2) {
-        svg.innerHTML = `<text x="400" y="70" fill="#94a3b8" font-size="13" text-anchor="middle">Collecting history points for trend graph...</text>`;
+        svg.innerHTML = `<text x="400" y="90" fill="#94a3b8" font-size="13" text-anchor="middle">Collecting history points for trend graph...</text>`;
         return;
       }
 
-      const w = 800, h = 130, padX = 12, padY = 16;
+      const w = 800, h = 175;
+      const padL = 54, padR = 24, padT = 16, padB = 28;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
       const temps = valid.map(r => parseFloat(r.temp));
-      const hums  = valid.map(r => parseFloat(r.hum));
+      const feels = valid.map(r => r.fl !== undefined ? parseFloat(r.fl) : parseFloat(r.temp));
+      const allVals = [...temps, ...feels];
 
-      const minT = Math.min(...temps) - 0.3, maxT = Math.max(...temps) + 0.3;
-      const minH = Math.min(...hums) - 2,   maxH = Math.max(...hums) + 2;
+      const minC = Math.min(...allVals) - 0.25;
+      const maxC = Math.max(...allVals) + 0.25;
 
-      const toPoints = (arr, minV, maxV) => arr.map((v, i) => {
-        const x = padX + (i / (arr.length - 1)) * (w - padX * 2);
-        const y = h - padY - ((v - minV) / (maxV - minV || 1)) * (h - padY * 2);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(" ");
+      const getX = (i) => padL + (i / (valid.length - 1)) * plotW;
+      const getY = (v) => padT + plotH - ((v - minC) / (maxC - minC || 1)) * plotH;
 
-      const tempPts = toPoints(temps, minT, maxT);
-      const humPts  = toPoints(hums, minH, maxH);
-      const areaPts = `${padX},${h - padY} ${tempPts} ${w - padX},${h - padY}`;
+      chartPointsCache = valid.map((r, i) => ({
+        x: getX(i),
+        yT: getY(temps[i]),
+        yF: getY(feels[i]),
+        temp: temps[i],
+        fl: feels[i],
+        timestamp: r.timestamp
+      }));
+
+      const tempPts = chartPointsCache.map(p => `${p.x.toFixed(1)},${p.yT.toFixed(1)}`).join(" ");
+      const flPts   = chartPointsCache.map(p => `${p.x.toFixed(1)},${p.yF.toFixed(1)}`).join(" ");
+      const areaPts = `${padL},${padT + plotH} ${tempPts} ${padL + plotW},${padT + plotH}`;
+
+      // 3 horizontal scale grid lines (top, mid, bottom) on shared °C scale
+      const ratios = [0, 0.5, 1];
+      const gridSvg = ratios.map(r => {
+        const y = padT + r * plotH;
+        const valC = (maxC - r * (maxC - minC)).toFixed(1);
+        return `
+          <line x1="${padL}" y1="${y.toFixed(1)}" x2="${padL + plotW}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="4 4" />
+          <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="#7dd3fc" font-size="11" font-family="monospace" text-anchor="end">${valC}°</text>
+        `;
+      }).join("");
+
+      // Time axis labels (start, middle, end)
+      const midIdx = Math.floor((valid.length - 1) / 2);
+      const tStart = formatShortTime(valid[0].timestamp);
+      const tMid   = formatShortTime(valid[midIdx].timestamp);
+      const tEnd   = formatShortTime(valid[valid.length - 1].timestamp);
 
       svg.innerHTML = `
         <defs>
@@ -841,12 +1042,65 @@
             <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
           </linearGradient>
         </defs>
-        <line x1="${padX}" y1="${h/2}" x2="${w - padX}" y2="${h/2}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="4 4" />
+        ${gridSvg}
         <polygon points="${areaPts}" fill="url(#tempFill)" />
-        <polyline fill="none" stroke="#c084fc" stroke-width="2" stroke-dasharray="5 4" points="${humPts}" />
+        <polyline fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="5 4" points="${flPts}" />
         <polyline fill="none" stroke="#38bdf8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" points="${tempPts}" />
+        <text x="${padL}" y="${h - 6}" fill="#94a3b8" font-size="11" font-family="monospace" text-anchor="start">${tStart}</text>
+        <text x="${padL + plotW / 2}" y="${h - 6}" fill="#94a3b8" font-size="11" font-family="monospace" text-anchor="middle">${tMid}</text>
+        <text x="${padL + plotW}" y="${h - 6}" fill="#94a3b8" font-size="11" font-family="monospace" text-anchor="end">${tEnd} IST</text>
+        <g id="chart-cursor" style="display:none;">
+          <line id="cursor-line" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="rgba(241,245,249,0.45)" stroke-width="1" />
+          <circle id="cursor-dot-t" cx="0" cy="0" r="4.5" fill="#38bdf8" stroke="#070a12" stroke-width="1.5" />
+          <circle id="cursor-dot-f" cx="0" cy="0" r="4.5" fill="#fbbf24" stroke="#070a12" stroke-width="1.5" />
+        </g>
       `;
     }
+
+    function handleChartInspect(clientX) {
+      if (!chartPointsCache.length) return;
+      const svg = document.getElementById("sparkline-svg");
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+
+      const svgX = ((clientX - rect.left) / rect.width) * 800;
+      let nearest = chartPointsCache[0];
+      let minDist = Math.abs(svgX - nearest.x);
+
+      for (let i = 1; i < chartPointsCache.length; i++) {
+        const d = Math.abs(svgX - chartPointsCache[i].x);
+        if (d < minDist) {
+          minDist = d;
+          nearest = chartPointsCache[i];
+        }
+      }
+
+      const cursor = document.getElementById("chart-cursor");
+      if (cursor) {
+        cursor.style.display = "block";
+        document.getElementById("cursor-line").setAttribute("x1", nearest.x);
+        document.getElementById("cursor-line").setAttribute("x2", nearest.x);
+        document.getElementById("cursor-dot-t").setAttribute("cx", nearest.x);
+        document.getElementById("cursor-dot-t").setAttribute("cy", nearest.yT);
+        document.getElementById("cursor-dot-f").setAttribute("cx", nearest.x);
+        document.getElementById("cursor-dot-f").setAttribute("cy", nearest.yF);
+      }
+
+      const timeStr = formatShortTime(nearest.timestamp);
+      document.getElementById("chart-hover-readout").textContent =
+        `${timeStr} IST • Temp: ${nearest.temp.toFixed(2)}°C • Feels Like: ${nearest.fl.toFixed(1)}°C`;
+    }
+
+    const sparkWrap = document.getElementById("sparkline-wrap");
+    sparkWrap.addEventListener("mousemove", (e) => handleChartInspect(e.clientX));
+    sparkWrap.addEventListener("touchmove", (e) => {
+      if (e.touches && e.touches[0]) handleChartInspect(e.touches[0].clientX);
+    }, { passive: true });
+    sparkWrap.addEventListener("mouseleave", () => {
+      const cursor = document.getElementById("chart-cursor");
+      if (cursor) cursor.style.display = "none";
+      document.getElementById("chart-hover-readout").textContent = "Hover or tap graph to inspect values";
+    });
 
     function renderDashboard(data) {
       const alertBanner = document.getElementById("sensor-alert");
@@ -862,6 +1116,9 @@
       } else {
         alertBanner.style.display = "none";
       }
+
+      const locLabel = detectLocationLabel(data);
+      document.getElementById("station-subtitle").textContent = `${locLabel} • Live ESP32 Telemetry`;
 
       const t  = parseFloat(displayData.temp);
       const hu = parseFloat(displayData.hum);
@@ -884,18 +1141,22 @@
         : `Spread ${spread}°C from ambient`;
 
       if (data.radarArmed !== undefined) {
-        updateRadarUI(data.radarArmed, data.lastMotion);
+        updateRadarUI(data.radarArmed, data.lastMotion, data.motionHistory);
       }
 
+      const validHist = Array.isArray(data.history) ? data.history.filter(isValidReading) : [];
       if (Array.isArray(data.history)) {
         renderSparkline(data.history);
-        const validHist = data.history.filter(isValidReading);
-        if (validHist.length >= 2) {
-          const firstP = parseFloat(validHist[0].pres);
-          const deltaP = pr - firstP;
-          const arrow = deltaP >= 0.4 ? "↑ Rising" : (deltaP <= -0.4 ? "↓ Falling" : "→ Steady");
-          document.getElementById("pres-trend").textContent = `${arrow} (${deltaP >= 0 ? "+" : ""}${deltaP.toFixed(1)} hPa)`;
-        }
+      }
+      if (validHist.length >= 2) {
+        const firstP = parseFloat(validHist[0].pres);
+        const deltaP = pr - firstP;
+        const arrow = deltaP >= 0.4 ? "↑ Rising" : (deltaP <= -0.4 ? "↓ Falling" : "→ Steady");
+        document.getElementById("pres-trend").textContent = `${arrow} (${deltaP >= 0 ? "+" : ""}${deltaP.toFixed(1)} hPa)`;
+      } else {
+        document.getElementById("pres-trend").textContent = pr > 960
+          ? "Coastal / Sea-level baseline (~1013 hPa)"
+          : "Elevated plateau baseline (~917 hPa)";
       }
 
       if (data.aiSummary) {
