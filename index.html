@@ -304,7 +304,7 @@
       white-space: nowrap;
     }
 
-    /* Right 2x2 Metrics Grid (stays 2x2 on mobile!) */
+    /* Right 2x2 Metrics Grid */
     .metrics-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -742,7 +742,7 @@
         <div class="brand-icon">⛅</div>
         <div class="brand-text">
           <h1>DeskWeather Station</h1>
-          <p id="station-subtitle">Detecting Station Location... • Live ESP32</p>
+          <p id="station-subtitle">Detecting Station Location... • Live ESP32 Telemetry</p>
         </div>
       </div>
       <div class="top-controls">
@@ -893,6 +893,7 @@
   <script>
     const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9zCJ8nJjugG6YW7JBeQ0FDYUa6en190gUvPhmh1tC6Hm4xkPrwk9kPs8zTrd0VsFJ/exec";
     const MOTION_LOG_KEY = "deskweather_motion_history_v1";
+    const LOCATION_CACHE_KEY = "deskweather_geo_label_v1";
     const DEFAULT_READOUT = "Tap or slide graph to inspect";
     let currentRadarArmed = true;
     let isFetchingWeather = false;
@@ -964,18 +965,91 @@
       });
     }
 
-    function detectLocationLabel(data) {
-      if (data.location && String(data.location).trim()) {
+    async function resolveFullLocation(data) {
+      // 1. Use explicit full location from Apps Script if provided
+      if (data && data.location && String(data.location).trim().length > 3) {
         return String(data.location).trim();
       }
-      if (data.aiSummary) {
-        const match = String(data.aiSummary).match(/ in\s+([A-Z][A-Za-z0-9\s-]{1,35}?)(?:,|.|;|\s+over|\s+with|\s+temperature|\s+the)/);
-        if (match && match[1]) {
-          return match[1].trim();
+
+      // 2. Check cached location (valid for 6 hours)
+      try {
+        const cached = JSON.parse(localStorage.getItem(LOCATION_CACHE_KEY) || "null");
+        if (cached && cached.label && (Date.now() - cached.ts) < 6 * 3600 * 1000) {
+          return cached.label;
+        }
+      } catch (e) {}
+
+      // 3. Primary: Browser GPS + OpenStreetMap Nominatim reverse geocoding
+      if ("geolocation" in navigator) {
+        try {
+          const pos = await new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: false,
+              timeout: 5000,
+              maximumAge: 3600000
+            });
+          });
+          const { latitude, longitude } = pos.coords;
+          const geoRes = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=10`
+          );
+          if (geoRes.ok) {
+            const geo = await geoRes.json();
+            const addr = geo.address || {};
+            const city = addr.city || addr.town || addr.village || addr.suburb || addr.county;
+            const state = addr.state;
+            const fullLabel = [city, state].filter(Boolean).join(", ");
+            if (fullLabel) {
+              try {
+                localStorage.setItem(LOCATION_CACHE_KEY, JSON.stringify({ label: fullLabel, ts: Date.now() }));
+              } catch (e) {}
+              return fullLabel;
+            }
+          }
+        } catch (e) {
+          // Fall through to IP lookup if GPS permission denied or unavailable
         }
       }
+
+      // 4. Fallback 1: BigDataCloud client-side reverse geocode (works without GPS prompt)
+      try {
+        const bdcRes = await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en");
+        if (bdcRes.ok) {
+          const bdc = await bdcRes.json();
+          const city = bdc.city || bdc.locality;
+          const state = bdc.principalSubdivision;
+          const fullLabel = [city, state].filter(Boolean).join(", ");
+          if (fullLabel) {
+            try {
+              localStorage.setItem(LOCATION_CACHE_KEY, JSON.stringify({ label: fullLabel, ts: Date.now() }));
+            } catch (e) {}
+            return fullLabel;
+          }
+        }
+      } catch (e) {}
+
+      // 5. Fallback 2: ipapi.co IP geolocation
+      try {
+        const ipRes = await fetch("https://ipapi.co/json/");
+        if (ipRes.ok) {
+          const ipData = await ipRes.json();
+          const fullLabel = [ipData.city, ipData.region].filter(Boolean).join(", ");
+          if (fullLabel) {
+            try {
+              localStorage.setItem(LOCATION_CACHE_KEY, JSON.stringify({ label: fullLabel, ts: Date.now() }));
+            } catch (e) {}
+            return fullLabel;
+          }
+        }
+      } catch (e) {}
+
       return "Live ESP32 Station";
     }
+
+    // Kick off automatic location detection immediately on page load
+    resolveFullLocation(null).then(locLabel => {
+      document.getElementById("station-subtitle").textContent = `${locLabel} • Live ESP32 Telemetry`;
+    });
 
     function loadStoredMotionLog() {
       try {
@@ -1228,7 +1302,7 @@
           return;
         }
 
-        const locLabel = detectLocationLabel(data);
+        const locLabel = await resolveFullLocation(data);
         document.getElementById("station-subtitle").textContent = `${locLabel} • Live ESP32 Telemetry`;
 
         if (data.radarArmed !== undefined) {
