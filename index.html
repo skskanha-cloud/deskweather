@@ -1023,7 +1023,7 @@
       document.getElementById("location-editor").classList.remove("open");
     }
 
-    async function saveManualLocation() {
+        async function saveManualLocation() {
       const input = document.getElementById("manual-location-input");
       const saveBtn = document.getElementById("save-loc-btn");
       const msgEl = document.getElementById("loc-verify-msg");
@@ -1047,11 +1047,10 @@
       let notFound = false;
       const query = encodeURIComponent(val);
 
-      // 1. Primary: OpenStreetMap Nominatim
+      // 1. Primary: nominatim.openstreetmap.org
       try {
-        const nomHost = "https://openstreetmap.org";
-        const nomPath = "/search?format=json&addressdetails=1&limit=1&accept-language=en&q=";
-        const res = await fetch(nomHost + nomPath + query, {
+        const nomEndpoint = "https://" + "nominatim." + "openstreetmap.org/search?format=json&addressdetails=1&limit=1&accept-language=en&q=" + query;
+        const res = await fetch(nomEndpoint, {
           headers: { "Accept": "application/json" }
         });
         if (res.ok) {
@@ -1068,15 +1067,14 @@
           }
         }
       } catch (err) {
-        // Nominatim blocked or unreachable — will try Photon OSM fallback
+        // Nominatim blocked or unreachable — falls through to Photon OSM
       }
 
-      // 2. Fallback: Photon (OpenStreetMap data with full CORS support)
+      // 2. Fallback: photon.komoot.io (OpenStreetMap data with open CORS)
       if (!verifiedLabel && !notFound) {
         try {
-          const photonHost = "https://komoot.io";
-          const photonPath = "/api/?limit=1&lang=en&q=";
-          const res = await fetch(photonHost + photonPath + query);
+          const photonEndpoint = "https://" + "photon." + "komoot.io/api/?limit=1&lang=en&q=" + query;
+          const res = await fetch(photonEndpoint);
           if (res.ok) {
             const data = await res.json();
             if (data && Array.isArray(data.features) && data.features.length > 0) {
@@ -1104,12 +1102,13 @@
         closeLocationEditor();
       } else if (notFound) {
         msgEl.style.color = "var(--warn)";
-        msgEl.textContent = "⚠️ Address not found on OpenStreetMap. Try adding city or state (e.g. Dommasandra, Bengaluru).";
+        msgEl.textContent = "⚠️ Address not found on OpenStreetMap. Try adding city or state (e.g. Ganjam, Odisha).";
       } else {
         msgEl.style.color = "var(--danger)";
         msgEl.textContent = "⚠️ Could not reach OpenStreetMap to verify. Check your internet connection.";
       }
     }
+
 
 
 
