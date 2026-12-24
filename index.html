@@ -830,15 +830,17 @@
       </div>
     </header>
 
-    <!-- Manual Location Entry Bar -->
+        <!-- Manual Location Entry Bar -->
     <div id="location-editor">
       <input type="text" id="manual-location-input" placeholder="Enter station location (e.g. Dommasandra, Bengaluru)" onkeydown="if(event.key==='Enter') saveManualLocation()" />
       <div class="loc-editor-actions">
-        <button class="primary" onclick="saveManualLocation()">Save</button>
+        <button class="primary" id="save-loc-btn" onclick="saveManualLocation()">Save</button>
         <button id="gps-detect-btn" onclick="detectViaGPS()">📍 Auto GPS</button>
         <button class="btn-subtle" onclick="closeLocationEditor()">Cancel</button>
       </div>
+      <div id="loc-verify-msg" style="width:100%; font-size:0.76rem; color:var(--muted); display:none;"></div>
     </div>
+
 
     <div id="sensor-alert"></div>
 
@@ -1021,18 +1023,63 @@
       document.getElementById("location-editor").classList.remove("open");
     }
 
-    function saveManualLocation() {
-      const val = document.getElementById("manual-location-input").value.trim();
+        async function saveManualLocation() {
+      const input = document.getElementById("manual-location-input");
+      const saveBtn = document.getElementById("save-loc-btn");
+      const msgEl = document.getElementById("loc-verify-msg");
+      const val = input.value.trim();
+
+      if (!val) {
+        try { localStorage.removeItem(MANUAL_LOCATION_KEY); } catch (e) {}
+        msgEl.style.display = "none";
+        applyStationSubtitle(null);
+        closeLocationEditor();
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Verifying...";
+      msgEl.style.display = "block";
+      msgEl.style.color = "var(--muted)";
+      msgEl.textContent = "Checking address with OpenStreetMap...";
+
       try {
-        if (val) {
-          localStorage.setItem(MANUAL_LOCATION_KEY, val);
-        } else {
-          localStorage.removeItem(MANUAL_LOCATION_KEY);
+        const res = await fetch(
+          `https://openstreetmap.org{encodeURIComponent(val)}`
+        );
+        if (!res.ok) throw new Error("Lookup failed");
+
+        const results = await res.json();
+        if (!Array.isArray(results) || results.length === 0) {
+          msgEl.style.color = "var(--warn)";
+          msgEl.textContent = "⚠️ Address not found on OpenStreetMap. Try adding city or state (e.g. Dommasandra, Bengaluru).";
+          return;
         }
-      } catch (e) {}
-      applyStationSubtitle(null);
-      closeLocationEditor();
+
+        const addr = results[0].address || {};
+        const area = addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city_district;
+        const city = addr.city || addr.state_district || addr.county;
+        const state = addr.state;
+        const parts = [area, city, state].filter((v, i, arr) => v && arr.indexOf(v) === i);
+        const verifiedLabel = parts.length ? parts.join(", ") : results[0].display_name.split(",").slice(0, 3).join(",").trim();
+
+        try {
+          localStorage.setItem(MANUAL_LOCATION_KEY, verifiedLabel);
+        } catch (e) {}
+
+        input.value = verifiedLabel;
+        msgEl.style.display = "none";
+        applyStationSubtitle(null);
+        closeLocationEditor();
+      } catch (e) {
+        msgEl.style.color = "var(--danger)";
+        msgEl.textContent = "⚠️ Could not reach OpenStreetMap to verify. Check your internet connection.";
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save";
+      }
     }
+
 
     async function detectViaGPS() {
       const btn = document.getElementById("gps-detect-btn");
